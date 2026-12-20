@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unit tests
+        run: python -W error -m unittest discover -s tests -t . -v
+      - name: Install and run the command
+        run: |
+          pip install .
+          guarded-agent-runner --version
+      - name: The demo catches a duplicate, a loop and an edited ledger
+        run: |
+          guarded-agent-runner demo | tee demo.txt
+          grep -q "BLOCKED (duplicate)" demo.txt
+          grep -q "HALTED by the watchdog at turn 6" demo.txt
+          grep -q "22 entries, chain verified: ok" demo.txt
+          grep -q "bad_hash at line 3" demo.txt
+      - name: The sample ledger verifies
+        run: guarded-agent-runner verify examples/sample-ledger.jsonl
+      - name: An edited ledger exits 1
+        run: |
+          sed 's/"status":"SUCCESS"/"status":"BLOCKED"/' examples/sample-ledger.jsonl > edited.jsonl
+          set +e
+          guarded-agent-runner verify edited.jsonl
+          [ $? -eq 1 ] || { echo "expected exit 1"; exit 1; }
+      - name: A missing ledger exits 2
+        run: |
+          set +e
+          guarded-agent-runner verify nope.jsonl
+          [ $? -eq 2 ] || { echo "expected exit 2"; exit 1; }

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "guarded-agent-runner"
+version = "0.1.0"
+description = "Run agents through a duplicate guard, a loop watchdog and a tamper-evident ledger."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Ramon Cortez" }]
+keywords = ["ai-agents", "multi-agent", "idempotency", "audit-log", "observability"]
+
+[project.scripts]
+guarded-agent-runner = "guarded_agent_runner.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["guarded_agent_runner*"]
