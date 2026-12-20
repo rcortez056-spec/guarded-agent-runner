@@ -107,7 +107,7 @@ What is new here is `runner.py` (the turn loop that joins them), the demo and th
 - **The ledger holds your messages and payloads as plain text.** Do not put secrets in them.
 - **The watchdog is a heuristic.** A legitimate retry that repeats three times will be flagged; raise the thresholds with `watchdog_options` for that kind of workflow. It only finds exact repeats, not loops that keep changing slightly.
 - **The demo is stubs.** The agents are plain functions and the email action sends nothing. It has not been tried with real model-driven agents or an agent framework.
-- **Tested on made-up scenarios.** The 34 tests use hand-built runs, a 20-thread duplicate test and a tampering test. The three copied parts keep their own tests in their own repos.
+- **Tested on made-up scenarios.** The 38 tests use hand-built runs, a 20-thread duplicate test and a tampering test. The three copied parts keep their own tests in their own repos.
 
 ## Browser demo
 
