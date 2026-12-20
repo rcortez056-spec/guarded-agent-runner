@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Node is available for the browser-demo parity test
+        run: node --version
       - name: Unit tests
         run: python -W error -m unittest discover -s tests -t . -v
       - name: Install and run the command
