@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>guarded-agent-runner demo</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Run scripted agents through a duplicate guard, a loop watchdog and a tamper-evident ledger. Runs in your browser, no model, no network.">
+<style>
+:root {
+  --bg: #0d1117; --panel: #151b23; --line: #263040; --fg: #e6edf3; --muted: #9aa7b4;
+  --accent: #f5b942; --ok: #5ee0a0; --bad: #ff7b72; --blue: #6aa9ff; --violet: #b48cff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+p { margin: 0 0 8px; }
+.lead { color: var(--muted); max-width: 70ch; }
+.note { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 2px 12px; font-size: 13px; color: var(--accent); margin: 8px 0 18px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; min-width: 0; }
+button, select { background: transparent; color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font: inherit; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { border-color: var(--accent); color: var(--accent); }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+select { background: #0b0f14; max-width: 100%; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.hint { font-size: 13px; color: var(--muted); margin-top: 8px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.card .n { font-size: 22px; font-weight: 650; overflow-wrap: anywhere; }
+.card .l { font-size: 12px; color: var(--muted); }
+.good { color: var(--ok); } .warn { color: var(--accent); } .err { color: var(--bad); }
+.route { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; color: var(--blue); }
+.finding, .action { border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 6px; padding: 6px 10px; margin-top: 6px; font-size: 13px; background: #0f151c; overflow-wrap: anywhere; }
+.action.SUCCESS { border-left-color: var(--ok); } .action.BLOCKED { border-left-color: var(--accent); } .action.ERROR { border-left-color: var(--bad); }
+.finding b, .action b { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.ledger { overflow: auto; max-height: 460px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { position: sticky; top: 0; background: var(--panel); text-align: left; color: var(--muted); font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 5px 8px; border-bottom: 1px solid #1c2530; vertical-align: top; }
+td.mono, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+td.data { min-width: 200px; max-width: 340px; overflow-wrap: anywhere; color: var(--muted); }
+tr.sel td { background: #1a2330; }
+tr.pick { cursor: pointer; }
+tr.bad td { background: #2a1517; }
+tr.bad td:first-child { box-shadow: inset 3px 0 var(--bad); }
+.hash { color: var(--violet); }
+.verdict { margin-top: 10px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; }
+.verdict.ok { border-color: var(--ok); color: var(--ok); } .verdict.fail { border-color: var(--bad); color: var(--bad); }
+.limits { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+.limits li { margin-bottom: 4px; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; }
+a { color: var(--blue); }
+</style>
+</head>
+<body>
+<main>
+  <h1>guarded-agent-runner</h1>
+  <p class="lead">Run agents through a duplicate guard, a loop watchdog and a tamper-evident ledger. This page runs the real logic in your browser, so pick a scenario and watch what each part does.</p>
+  <span class="note">Scripted agents · no model · no network · nothing leaves this page</span>
+
+  <section class="panel">
+    <h2>1. Run a scenario</h2>
+    <div class="row">
+      <select id="scenario" aria-label="Scenario"></select>
+      <button id="run" class="primary">Run</button>
+      <button id="reset">Start over</button>
+    </div>
+    <p class="hint" id="scenarioText"></p>
+    <p class="hint">The guard and the ledger stay in memory between runs, so run "Welcome email" twice to see the duplicate blocked.</p>
+  </section>
+
+  <section class="panel" id="resultPanel" hidden>
+    <h2>2. What happened</h2>
+    <div class="cards">
+      <div class="card"><div class="n" id="rStatus"></div><div class="l">outcome</div></div>
+      <div class="card"><div class="n" id="rTurns"></div><div class="l">agent turns</div></div>
+      <div class="card"><div class="n" id="rEntries"></div><div class="l">ledger entries so far</div></div>
+    </div>
+    <div class="route" id="rRoute"></div>
+    <p class="hint" id="rReason"></p>
+    <div id="rFindings"></div>
+    <div id="rActions"></div>
+  </section>
+
+  <section class="panel" id="ledgerPanel" hidden>
+    <h2>3. The ledger</h2>
+    <p class="hint" style="margin-top:0">Each entry stores the hash of the one before it, so changing or removing any entry breaks the chain after it. Tap a row to select it, then try to tamper with it.</p>
+    <div class="ledger"><table>
+      <thead><tr><th>#</th><th>agent</th><th>action</th><th>data</th><th>prev</th><th>hash</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <div class="row" style="margin-top:12px">
+      <button id="verify" class="primary">Verify chain</button>
+      <button id="edit" disabled>Change selected entry</button>
+      <button id="remove" disabled>Remove selected entry</button>
+      <button id="restore" disabled>Restore original</button>
+    </div>
+    <div class="verdict" id="verdict" hidden></div>
+  </section>
+
+  <section class="panel">
+    <h2>Honest limits</h2>
+    <ul class="limits">
+      <li>The agents here are short scripted functions, not language models. They exist to show what the three parts do around any agent.</li>
+      <li>The guard, the ledger and the watchdog are the same logic as the Python package, written again in JavaScript. A test runs both on ten scenarios and checks that every ledger line comes out identical, hash included.</li>
+      <li>The guard here lives in this page's memory (the package can keep it in a SQLite file), and the ledger is not saved. Reload and it is gone.</li>
+      <li>The ledger shows tampering, it does not prevent it. Someone who rewrites every later entry and hash would pass the check, and removing only the last entry goes unseen, unless you keep the latest hash somewhere else or use the HMAC key option in the package.</li>
+      <li>Runs go one agent at a time. Concurrent agents and retries are not covered.</li>
+    </ul>
+    <p class="hint">Source and tests: <a href="https://github.com/rcortez056-spec/guarded-agent-runner">github.com/rcortez056-spec/guarded-agent-runner</a></p>
+  </section>
+</main>
+
+<script src="runner.js"></script>
+<script>
+(function () {
+  "use strict";
+  var G = window.GAR;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var sendEmail = function (p) { return { delivered_to: p.to }; };
+  var agents = {
+    planner: function (m) { return m.indexOf("Approved") === 0 ? G.Done("welcome email approved") : G.Handoff("writer", m); },
+    writer: function () {
+      return G.Act("send_email", "welcome-1042", { to: "dana@example.com" }, function (res) {
+        return G.Handoff("reviewer", "send_email " + res.status.toLowerCase() + ".");
+      });
+    },
+    reviewer: function (m) { return G.Handoff("planner", m.indexOf("success") >= 0 ? "Approved." : "Approved, nothing was sent twice."); },
+    dev: function (m, ctx) { return G.Handoff("qa", "Done, attempt " + ctx.turn + "."); },
+    qa: function () { return G.Handoff("dev", "Tests are missing. Fix and resubmit."); },
+    left: async function (m, ctx) { await ctx.waitOn("right"); return G.Handoff("right", "your turn"); },
+    right: async function (m, ctx) { await ctx.waitOn("left"); return G.Handoff("left", "your turn"); },
+    flaky: function () { return G.Act("charge_card", "order-77", { cents: 4200 }); },
+    crasher: function () { throw new Error("the model call timed out"); }
+  };
+  var actions = {
+    send_email: sendEmail,
+    charge_card: function () { throw new Error("card network unreachable"); }
+  };
+
+  var scenarios = [
+    { id: "welcome", label: "Welcome email", start: "planner", message: "Send the welcome email",
+      text: "planner, writer, reviewer, planner. The writer sends one email through the guard." },
+    { id: "loop", label: "Two agents ping-pong", start: "dev", message: "Build it",
+      text: "dev and qa hand the same work back and forth. The watchdog stops it at the third round." },
+    { id: "deadlock", label: "Two agents wait on each other", start: "left", message: "go",
+      text: "left waits on right, then right waits on left. The watchdog sees the cycle and halts." },
+    { id: "fail", label: "An action fails", start: "flaky", message: "go",
+      text: "The charge raises an error. The guard records it for manual review and never retries it." },
+    { id: "crash", label: "An agent crashes", start: "crasher", message: "go",
+      text: "The agent throws. The run ends with an error and the error is written to the ledger." }
+  ];
+
+  var runner, original, current, selected, taskCount;
+
+  function fresh() {
+    runner = new G.Runner(agents, actions, {});
+    original = null; current = null; selected = null; taskCount = 0;
+    $("resultPanel").hidden = true;
+    $("ledgerPanel").hidden = true;
+    $("verdict").hidden = true;
+  }
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  function showResult(res) {
+    $("resultPanel").hidden = false;
+    var s = $("rStatus");
+    s.textContent = res.status;
+    s.className = "n " + (res.status === "done" ? "good" : res.status === "halted" ? "warn" : "err");
+    $("rTurns").textContent = res.turns;
+    $("rEntries").textContent = res.ledgerCount;
+    $("rRoute").textContent = res.route.join(" -> ");
+    $("rReason").textContent = res.reason ? res.reason : (res.result !== null ? "Result: " + JSON.stringify(res.result) : "");
+    var f = $("rFindings"); f.textContent = "";
+    res.findings.forEach(function (x) {
+      var d = el("div", "finding");
+      d.appendChild(el("b", "", x.kind + " "));
+      d.appendChild(document.createTextNode("(event " + x.event + ") " + x.detail));
+      f.appendChild(d);
+    });
+    var a = $("rActions"); a.textContent = "";
+    res.actions.forEach(function (x) {
+      var d = el("div", "action " + x.status);
+      d.appendChild(el("b", "", x.status + " "));
+      d.appendChild(document.createTextNode(x.tx_id + (x.error ? " - " + x.error : x.result ? " - " + JSON.stringify(x.result) : "")));
+      a.appendChild(d);
+    });
+  }
+
+  function renderLedger(badLine) {
+    $("ledgerPanel").hidden = false;
+    var body = $("rows"); body.textContent = "";
+    current.forEach(function (line, i) {
+      var e = null;
+      try { e = JSON.parse(line); } catch (err) { e = null; }
+      var tr = document.createElement("tr");
+      tr.className = "pick" + (i === selected ? " sel" : "") + (badLine === i + 1 ? " bad" : "");
+      tr.addEventListener("click", function () { selected = i; renderLedger(badLine); updateButtons(); });
+      if (!e) {
+        tr.appendChild(el("td", "mono", String(i + 1)));
+        var c = el("td", "data", "unreadable entry"); c.colSpan = 5; tr.appendChild(c);
+      } else {
+        tr.appendChild(el("td", "mono", String(e.seq)));
+        tr.appendChild(el("td", "", e.agent));
+        tr.appendChild(el("td", "", e.action));
+        var d = Object.assign({}, e.data); delete d.task;
+        tr.appendChild(el("td", "data mono", JSON.stringify(d)));
+        tr.appendChild(el("td", "mono hash", String(e.prev).slice(0, 8)));
+        tr.appendChild(el("td", "mono hash", String(e.hash).slice(0, 8)));
+      }
+      body.appendChild(tr);
+    });
+    $("rEntries").textContent = current.length;
+  }
+
+  function updateButtons() {
+    var has = selected !== null && selected < current.length;
+    $("edit").disabled = !has;
+    $("remove").disabled = !has;
+    $("restore").disabled = !original || original.join("\n") === current.join("\n");
+  }
+
+  async function run() {
+    var sc = scenarios[$("scenario").selectedIndex];
+    $("run").disabled = true;
+    try {
+      taskCount += 1;
+      var res = await runner.run(sc.id + "-" + taskCount, sc.start, sc.message);
+      showResult(res);
+      original = runner.ledger.lines.slice();
+      current = original.slice();
+      selected = null;
+      $("verdict").hidden = true;
+      renderLedger(0);
+      updateButtons();
+    } finally {
+      $("run").disabled = false;
+    }
+  }
+
+  async function verify() {
+    var r = await G.verifyLines(current);
+    var v = $("verdict");
+    v.hidden = false;
+    if (r.ok) {
+      v.className = "verdict ok";
+      v.textContent = "Chain verified: " + r.entries + " entries, every hash matches. Head " + r.head.slice(0, 12) + ".";
+      if (original && r.entries < original.length) {
+        v.className = "verdict fail";
+        v.textContent = "The chain is still valid, but it has " + r.entries + " entries and the run wrote " + original.length +
+          ". A ledger file cannot see a missing last entry on its own. Keep the latest hash somewhere else and check it (expect_head in the package).";
+      }
+      renderLedger(0);
+    } else {
+      v.className = "verdict fail";
+      v.textContent = "Broken at line " + r.problem.line + " (" + r.problem.kind + "): " + r.problem.message + ".";
+      renderLedger(r.problem.line);
+    }
+  }
+
+  $("edit").addEventListener("click", function () {
+    if (selected === null) return;
+    var e = JSON.parse(current[selected]);
+    e.ts = e.ts.replace(/^\d{4}/, function (y) { return String(Number(y) - 1); });
+    current[selected] = G.stable(e);
+    $("verdict").hidden = true;
+    renderLedger(0); updateButtons();
+  });
+  $("remove").addEventListener("click", function () {
+    if (selected === null) return;
+    current.splice(selected, 1);
+    selected = null;
+    $("verdict").hidden = true;
+    renderLedger(0); updateButtons();
+  });
+  $("restore").addEventListener("click", function () {
+    current = original.slice(); selected = null;
+    $("verdict").hidden = true;
+    renderLedger(0); updateButtons();
+  });
+  $("verify").addEventListener("click", verify);
+  $("run").addEventListener("click", run);
+  $("reset").addEventListener("click", function () { fresh(); });
+
+  var sel = $("scenario");
+  scenarios.forEach(function (s) { var o = document.createElement("option"); o.textContent = s.label; sel.appendChild(o); });
+  function showText() { $("scenarioText").textContent = scenarios[sel.selectedIndex].text; }
+  sel.addEventListener("change", showText);
+  showText();
+  fresh();
+})();
+</script>
+</body>
+</html>

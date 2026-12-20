@@ -6,6 +6,8 @@ Run a team of AI agents through a duplicate guard, a loop watchdog and a tamper-
 
 Multi-agent runs go wrong in three quiet ways: an action runs twice (two emails to the same customer), two agents hand work back and forth forever, or nobody can later prove what happened. `guarded-agent-runner` puts one small check in front of each of those, and writes every step to a log that shows if anyone edits it afterwards.
 
+**Live demo:** https://rcortez056-spec.github.io/guarded-agent-runner/ (runs in your browser, scripted agents, no network)
+
 ## 30-second quickstart
 
 ```bash
@@ -106,6 +108,10 @@ What is new here is `runner.py` (the turn loop that joins them), the demo and th
 - **The watchdog is a heuristic.** A legitimate retry that repeats three times will be flagged; raise the thresholds with `watchdog_options` for that kind of workflow. It only finds exact repeats, not loops that keep changing slightly.
 - **The demo is stubs.** The agents are plain functions and the email action sends nothing. It has not been tried with real model-driven agents or an agent framework.
 - **Tested on made-up scenarios.** The 34 tests use hand-built runs, a 20-thread duplicate test and a tampering test. The three copied parts keep their own tests in their own repos.
+
+## Browser demo
+
+`docs/` holds the demo page. `docs/runner.js` is the same guard, watchdog, ledger and turn loop written again in JavaScript, and `tests/test_js_parity.py` runs both versions on ten scenarios with a fixed clock and transaction ids and checks that every ledger line is identical, hash included. The Python verifier also accepts the ledgers the JavaScript version writes. The JavaScript port only takes whole numbers in ledger data, and `ctx.waitOn` and `ctx.release` must be awaited.
 
 ## Tests
 
